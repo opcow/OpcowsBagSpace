@@ -1,7 +1,7 @@
 -- Opcow's Bag Space: a movable number showing your free bag slots.
 --   Drag to move, Shift-click to lock or unlock, click to open your bags.
---   Profession bags (herb, soul, quiver ...) only take some items, so by default they aren't
---   counted; /obs special counts them too.
+--   Profession bags (herb, soul, quiver ...) only take some items, so their free slots get their
+--   own icon and number; /obs special adds them to the main number instead.
 --   Drop an item on it to also show how many of that item you carry (per character);
 --   right-click an item's icon to stop (asks first).
 
@@ -35,22 +35,43 @@ local function ItemName(id)
     return name or ("item " .. id)
 end
 
--- free and total slots in general bags, and in profession bags
+-- a separate reagent bag slot, in clients that have one; Forever's reagent bags are profession
+-- bags in the normal bag slots
+local REAGENT = Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag
+local SPECIAL_ICON = "Interface\\Icons\\INV_Misc_Bag_10_Green"
+local ToInventoryID = (C_Container and C_Container.ContainerIDToInventoryID) or ContainerIDToInventoryID
+
+-- the icon of the bag in a bag slot
+local function BagIcon(bag)
+    local slot = bag and bag > 0 and ToInventoryID and ToInventoryID(bag)
+    return slot and GetInventoryItemTexture and GetInventoryItemTexture("player", slot) or SPECIAL_ICON
+end
+
+-- free and total slots in general bags, and in profession (reagent) bags, plus the first
+-- profession bag, for its icon (sTotal is 0 when there are none)
 local function Count()
-    local free, total, sFree, sTotal = 0, 0, 0, 0
+    local free, total, sFree, sTotal, sBag = 0, 0, 0, 0, nil
+    local bags = {}
     for bag = 0, NUM_BAG_SLOTS or 4 do
+        bags[#bags + 1] = bag
+    end
+    if REAGENT and REAGENT > (NUM_BAG_SLOTS or 4) then
+        bags[#bags + 1] = REAGENT
+    end
+    for _, bag in ipairs(bags) do
         local size = GetSlots(bag) or 0
         if size > 0 then
             local n, kind = GetFree(bag)
             n = n or 0
-            if (kind or 0) == 0 then
+            if (kind or 0) == 0 and bag ~= REAGENT then
                 free, total = free + n, total + size
             else
                 sFree, sTotal = sFree + n, sTotal + size
+                sBag = sBag or bag
             end
         end
     end
-    return free, total, sFree, sTotal
+    return free, total, sFree, sTotal, sBag
 end
 
 -- the frame ------------------------------------------------------------------------------------------
@@ -77,24 +98,50 @@ icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 local text = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 text:SetPoint("LEFT", icon, "RIGHT", 4, 0)
 
+-- profession (reagent) bags' own icon and free slot count, shown while you have one, unless
+-- /obs special adds them to the main number
+local rIcon = f:CreateTexture(nil, "ARTWORK")
+rIcon:SetSize(20, 20)
+rIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+local rText = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+rText:SetPoint("LEFT", rIcon, "RIGHT", 4, 0)
+
 local buttons = {}
 local ItemButton -- made below, once the frame's own scripts exist
+
+-- white, yellow at db.warn or less, red at 0
+local function ColourFree(fs, n)
+    if n == 0 then
+        fs:SetTextColor(1, 0.25, 0.25)
+    elseif n <= db.warn then
+        fs:SetTextColor(1, 0.82, 0)
+    else
+        fs:SetTextColor(1, 1, 1)
+    end
+end
 
 local function Update()
     if not db then
         return
     end
-    local free, _, sFree = Count()
+    local free, _, sFree, sTotal, sBag = Count()
     local n = db.special and free + sFree or free
     text:SetText(n)
-    if n == 0 then
-        text:SetTextColor(1, 0.25, 0.25)
-    elseif n <= db.warn then
-        text:SetTextColor(1, 0.82, 0)
-    else
-        text:SetTextColor(1, 1, 1)
-    end
+    ColourFree(text, n)
     local x = 3 + 20 + 4 + text:GetStringWidth()
+    if sTotal > 0 and not db.special then
+        rIcon:SetTexture(BagIcon(sBag))
+        rIcon:ClearAllPoints()
+        rIcon:SetPoint("LEFT", f, "LEFT", x + 10, 0)
+        rText:SetText(sFree)
+        ColourFree(rText, sFree)
+        rIcon:Show()
+        rText:Show()
+        x = x + 10 + 20 + 4 + rText:GetStringWidth()
+    else
+        rIcon:Hide()
+        rText:Hide()
+    end
     for i, id in ipairs(items or {}) do
         local b = ItemButton(i)
         b.id = id
@@ -108,8 +155,11 @@ local function Update()
         end
         local w = 20 + 4 + b.count:GetStringWidth()
         b:SetWidth(w)
-        b:ClearAllPoints()
-        b:SetPoint("LEFT", f, "LEFT", x + 10, 0)
+        b.index = i
+        if not b.dragging then -- a dragged icon follows the cursor instead
+            b:ClearAllPoints()
+            b:SetPoint("LEFT", f, "LEFT", x + 10, 0)
+        end
         b:Show()
         x = x + 10 + w
     end
@@ -175,7 +225,7 @@ local function ShowTip(self)
     GameTooltip:SetText("Bag Space")
     GameTooltip:AddDoubleLine("Free", free .. " / " .. total, 1, 1, 1, 1, 1, 1)
     if sTotal > 0 then
-        GameTooltip:AddDoubleLine("Profession bags" .. (db.special and " (counted)" or ""),
+        GameTooltip:AddDoubleLine("Profession bags" .. (db.special and " (in the number)" or ""),
             sFree .. " / " .. sTotal, 1, 1, 1, 1, 1, 1)
     end
     GameTooltip:AddLine(" ")
@@ -236,9 +286,100 @@ local function ShowItemTip(self)
         GameTooltip:AddDoubleLine("With your bank", all, 1, 1, 1, 1, 1, 1)
     end
     GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Drag: change its place", 0.5, 0.5, 0.5)
     GameTooltip:AddLine("Right-click: stop counting it", 0.5, 0.5, 0.5)
     GameTooltip:AddLine("Click: open bags. Drop an item here: count it", 0.5, 0.5, 0.5)
     GameTooltip:Show()
+end
+
+-- dragging an item icon changes its place in the row --------------------------------------------------
+
+-- a gold line where the dragged icon will land
+local marker = f:CreateTexture(nil, "OVERLAY")
+marker:SetSize(2, 22)
+marker:SetColorTexture(1, 0.82, 0, 1)
+marker:Hide()
+
+-- the cursor's x in the frame's coordinates
+local function CursorX()
+    local x = GetCursorPosition()
+    return x / f:GetEffectiveScale()
+end
+
+-- where the dragged button would go among the other shown icons: 1 = first
+local function DropIndex(dragged, cx)
+    local k = 1
+    for i = 1, #items do
+        local b = buttons[i]
+        if b ~= dragged and b:IsShown() then
+            local bx = b:GetCenter()
+            if bx and bx < cx then
+                k = k + 1
+            end
+        end
+    end
+    return k
+end
+
+-- the other shown icons, in order
+local function Others(dragged)
+    local list = {}
+    for i = 1, #items do
+        if buttons[i] ~= dragged and buttons[i]:IsShown() then
+            list[#list + 1] = buttons[i]
+        end
+    end
+    return list
+end
+
+local function FollowCursor(b)
+    local cx = CursorX()
+    local _, cy = f:GetCenter()
+    b:ClearAllPoints()
+    b:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx, cy)
+    local others = Others(b)
+    local k = DropIndex(b, cx)
+    marker:ClearAllPoints()
+    if others[k] then
+        marker:SetPoint("RIGHT", others[k], "LEFT", -4, 0)
+    elseif others[#others] then
+        marker:SetPoint("LEFT", others[#others], "RIGHT", 4, 0)
+    else
+        marker:Hide()
+        return
+    end
+    marker:Show()
+end
+
+local function ItemDragStart(b)
+    -- lock only keeps the window in place: reordering works either way
+    if not b.id then
+        return
+    end
+    GameTooltip:Hide()
+    b.dragging = true
+    b:SetAlpha(0.7)
+    b:SetFrameLevel(f:GetFrameLevel() + 5)
+    b:SetScript("OnUpdate", FollowCursor)
+    FollowCursor(b)
+end
+
+local function ItemDragStop(b)
+    if not b.dragging then
+        return
+    end
+    b.dragging = nil
+    b:SetScript("OnUpdate", nil)
+    b:SetAlpha(1)
+    b:SetFrameLevel(f:GetFrameLevel() + 1)
+    marker:Hide()
+    local k = DropIndex(b, CursorX())
+    local from = b.index
+    if from and items[from] then
+        local id = table.remove(items, from)
+        table.insert(items, math.min(k, #items + 1), id)
+    end
+    Update()
 end
 
 ItemButton = function(i)
@@ -256,8 +397,8 @@ ItemButton = function(i)
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     b.count = b:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     b.count:SetPoint("LEFT", b.icon, "RIGHT", 4, 0)
-    b:SetScript("OnDragStart", DragStart)
-    b:SetScript("OnDragStop", DragStop)
+    b:SetScript("OnDragStart", ItemDragStart)
+    b:SetScript("OnDragStop", ItemDragStop)
     b:SetScript("OnReceiveDrag", AddFromCursor)
     b:SetScript("OnClick", function(self, button)
         if button == "RightButton" and self.id and GetCursorInfo() == nil then
@@ -293,6 +434,9 @@ events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("BAG_UPDATE")
 -- an item's icon or name may arrive from the server after we first ask
 events:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+-- newer clients send this when a bag is put in or taken out of a bag slot; older ones don't have it,
+-- and registering an unknown event is an error there
+pcall(events.RegisterEvent, events, "BAG_CONTAINER_UPDATE")
 events:SetScript("OnEvent", function(self, event, arg)
     if event == "ADDON_LOADED" then
         if arg ~= "OpcowsBagSpace" then
@@ -335,7 +479,8 @@ SlashCmdList.OPCOWSBAGSPACE = function(msg)
     elseif cmd == "special" then
         db.special = not db.special
         Update()
-        Print(db.special and "counting profession bags too." or "counting general bags only.")
+        Print(db.special and "profession bags added to the main number."
+            or "profession bags shown on their own.")
     elseif cmd == "show" or cmd == "hide" then
         db.hidden = cmd == "hide"
         f:SetShown(not db.hidden)
