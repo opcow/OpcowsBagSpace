@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="70%">
+      <stop offset="0" stop-color="#2a2350"/>
+      <stop offset="0.6" stop-color="#171331"/>
+      <stop offset="1" stop-color="#0b0918"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff3b0"/>
+      <stop offset="0.35" stop-color="#e2b048"/>
+      <stop offset="0.7" stop-color="#a8761c"/>
+      <stop offset="1" stop-color="#f0cf6a"/>
+    </linearGradient>
+    <radialGradient id="leather" cx="40%" cy="40%" r="70%">
+      <stop offset="0" stop-color="#b9783c"/>
+      <stop offset="0.55" stop-color="#8a5226"/>
+      <stop offset="1" stop-color="#4f2c12"/>
+    </radialGradient>
+    <linearGradient id="flap" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a86a32"/>
+      <stop offset="1" stop-color="#6e3f1a"/>
+    </linearGradient>
+    <linearGradient id="badge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2b33"/>
+      <stop offset="1" stop-color="#101016"/>
+    </linearGradient>
+    <radialGradient id="potion" cx="40%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#ff8a8a"/>
+      <stop offset="0.5" stop-color="#d42a2a"/>
+      <stop offset="1" stop-color="#6a0c0c"/>
+    </radialGradient>
+    <filter id="blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="14"/></filter>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter>
+  </defs>
+
+  <!-- background tile -->
+  <rect x="8" y="8" width="496" height="496" rx="64" fill="url(#bg)"/>
+  <rect x="8" y="8" width="496" height="496" rx="64" fill="none" stroke="url(#gold)" stroke-width="10"/>
+
+  <!-- warm glow behind the bag -->
+  <ellipse cx="226" cy="290" rx="190" ry="170" fill="#ffd23f" opacity="0.18" filter="url(#blur)"/>
+
+  <!-- the bag -->
+  <ellipse cx="226" cy="452" rx="150" ry="18" fill="#000" opacity="0.5" filter="url(#soft)"/>
+  <path d="M178,190 C104,224 64,318 84,386 C100,438 164,452 226,452 C288,452 352,438 368,386
+           C388,318 348,224 274,190 Z"
+        fill="url(#leather)" stroke="#2a1606" stroke-width="7" stroke-linejoin="round"/>
+  <!-- stitching -->
+  <path d="M120,300 C140,360 312,360 332,300" fill="none" stroke="#e8c48a" stroke-width="4"
+        stroke-dasharray="12 10" stroke-linecap="round" opacity="0.7"/>
+  <!-- ruffled top -->
+  <path d="M178,190 C160,160 140,128 150,104 C170,118 186,106 200,96 C214,112 238,112 252,96
+           C266,106 282,118 302,104 C312,128 292,160 274,190 Z"
+        fill="url(#flap)" stroke="#2a1606" stroke-width="7" stroke-linejoin="round"/>
+  <!-- drawstring -->
+  <path d="M170,186 C200,200 252,200 282,186" fill="none" stroke="#e2b048" stroke-width="10"
+        stroke-linecap="round"/>
+  <path d="M262,196 C272,226 262,250 248,268 M262,196 C284,220 292,246 290,270" fill="none"
+        stroke="#e2b048" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="248" cy="270" r="9" fill="url(#gold)" stroke="#5a3a14" stroke-width="3"/>
+  <circle cx="290" cy="272" r="9" fill="url(#gold)" stroke="#5a3a14" stroke-width="3"/>
+
+  <!-- free slots badge -->
+  <rect x="268" y="330" width="196" height="120" rx="22" fill="url(#badge)" stroke="url(#gold)"
+        stroke-width="7"/>
+  <text x="366" y="420" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif"
+        font-weight="bold" font-size="92" fill="#ffffff">12</text>
+
+  <!-- a counted item: potion icon with its count -->
+  <circle cx="410" cy="190" r="100" fill="#ffd23f" opacity="0.12" filter="url(#blur)"/>
+  <rect x="352" y="88" width="104" height="104" rx="14" fill="#1a1426" stroke="url(#gold)"
+        stroke-width="6"/>
+  <path d="M392,104 L416,104 L416,124 C440,132 446,168 428,180 L380,180 C362,168 368,132 392,124 Z"
+        fill="url(#potion)" stroke="#2a0606" stroke-width="4" stroke-linejoin="round"/>
+  <rect x="388" y="98" width="32" height="12" rx="3" fill="#c9a46a" stroke="#3a240c" stroke-width="3"/>
+  <ellipse cx="392" cy="146" rx="7" ry="12" fill="#ffffff" opacity="0.5"/>
+  <text x="404" y="246" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif"
+        font-weight="bold" font-size="50" fill="#ffffff" stroke="#000" stroke-width="3"
+        paint-order="stroke">20</text>
+
+  <!-- sparkles -->
+  <g fill="#fff8d6">
+    <path d="M70,70 l6,20 l20,6 l-20,6 l-6,20 l-6,-20 l-20,-6 l20,-6 z"/>
+    <path d="M300,40 l4,13 l13,4 l-13,4 l-4,13 l-4,-13 l-13,-4 l13,-4 z" opacity="0.8"/>
+    <path d="M52,250 l4,13 l13,4 l-13,4 l-4,13 l-4,-13 l-13,-4 l13,-4 z" opacity="0.7"/>
+  </g>
+</svg>
