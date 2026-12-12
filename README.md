@@ -1,7 +1,7 @@
 # Opcow's Bag Space
 
-A small movable window for WoW: Forever showing how many free slots your bags have, and how many
-you carry of the items you pick.
+A movable count of your free bag slots for WoW: Forever, plus how many you carry of any item you
+drop on it.
 
 ## Free slots
 
