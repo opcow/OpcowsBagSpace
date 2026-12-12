@@ -1,0 +1,352 @@
+-- Opcow's Bag Space: a movable number showing your free bag slots.
+--   Drag to move, Shift-click to lock or unlock, click to open your bags.
+--   Profession bags (herb, soul, quiver ...) only take some items, so by default they aren't
+--   counted; /obs special counts them too.
+--   Drop an item on it to also show how many of that item you carry (per character);
+--   right-click an item's icon to stop (asks first).
+
+local PREFIX = "|cff66ccffBag Space:|r "
+local ICON = "Interface\\Icons\\INV_Misc_Bag_08"
+-- at or under this many free slots the number turns yellow, at 0 red
+local DEFAULTS = {
+    point = "CENTER", relPoint = "CENTER", x = 0, y = -200,
+    scale = 1, locked = false, special = false, warn = 5,
+}
+
+local db
+-- this character's tracked item IDs, in the order they were added
+local items
+
+local function Print(msg)
+    print(PREFIX .. msg)
+end
+
+local GetFree = (C_Container and C_Container.GetContainerNumFreeSlots) or GetContainerNumFreeSlots
+local GetSlots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+local GetCount = (C_Item and C_Item.GetItemCount) or GetItemCount
+local GetIcon = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
+local issecret = issecretvalue or function() return false end
+
+local function ItemName(id)
+    local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
+    if not name and GetItemInfo then
+        name = GetItemInfo(id)
+    end
+    return name or ("item " .. id)
+end
+
+-- free and total slots in general bags, and in profession bags
+local function Count()
+    local free, total, sFree, sTotal = 0, 0, 0, 0
+    for bag = 0, NUM_BAG_SLOTS or 4 do
+        local size = GetSlots(bag) or 0
+        if size > 0 then
+            local n, kind = GetFree(bag)
+            n = n or 0
+            if (kind or 0) == 0 then
+                free, total = free + n, total + size
+            else
+                sFree, sTotal = sFree + n, sTotal + size
+            end
+        end
+    end
+    return free, total, sFree, sTotal
+end
+
+-- the frame ------------------------------------------------------------------------------------------
+
+local f = CreateFrame("Button", "OpcowsBagSpaceFrame", UIParent)
+f:SetSize(60, 26)
+f:SetFrameStrata("MEDIUM")
+f:SetMovable(true)
+f:SetClampedToScreen(true)
+f:RegisterForDrag("LeftButton")
+f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+f:Hide()
+
+local bg = f:CreateTexture(nil, "BACKGROUND")
+bg:SetAllPoints()
+bg:SetColorTexture(0, 0, 0, 0.4)
+
+local icon = f:CreateTexture(nil, "ARTWORK")
+icon:SetSize(20, 20)
+icon:SetPoint("LEFT", 3, 0)
+icon:SetTexture(ICON)
+icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+local text = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+text:SetPoint("LEFT", icon, "RIGHT", 4, 0)
+
+local buttons = {}
+local ItemButton -- made below, once the frame's own scripts exist
+
+local function Update()
+    if not db then
+        return
+    end
+    local free, _, sFree = Count()
+    local n = db.special and free + sFree or free
+    text:SetText(n)
+    if n == 0 then
+        text:SetTextColor(1, 0.25, 0.25)
+    elseif n <= db.warn then
+        text:SetTextColor(1, 0.82, 0)
+    else
+        text:SetTextColor(1, 1, 1)
+    end
+    local x = 3 + 20 + 4 + text:GetStringWidth()
+    for i, id in ipairs(items or {}) do
+        local b = ItemButton(i)
+        b.id = id
+        b.icon:SetTexture(GetIcon(id) or "Interface\\Icons\\INV_Misc_QuestionMark")
+        local c = GetCount(id) or 0
+        b.count:SetText(c)
+        if not issecret(c) and c == 0 then
+            b.count:SetTextColor(1, 0.25, 0.25)
+        else
+            b.count:SetTextColor(1, 1, 1)
+        end
+        local w = 20 + 4 + b.count:GetStringWidth()
+        b:SetWidth(w)
+        b:ClearAllPoints()
+        b:SetPoint("LEFT", f, "LEFT", x + 10, 0)
+        b:Show()
+        x = x + 10 + w
+    end
+    for i = #(items or {}) + 1, #buttons do
+        buttons[i]:Hide()
+        buttons[i].id = nil
+    end
+    f:SetWidth(x + 6)
+end
+
+-- the item on the cursor (picked up from your bags) becomes a tracked item
+local function AddFromCursor()
+    local kind, id, link = GetCursorInfo()
+    if kind ~= "item" or not id then
+        return false
+    end
+    ClearCursor()
+    for _, v in ipairs(items) do
+        if v == id then
+            Print((link or ItemName(id)) .. " is already counted.")
+            return true
+        end
+    end
+    items[#items + 1] = id
+    Update()
+    Print("counting " .. (link or ItemName(id)) .. ". Right-click its icon to stop.")
+    return true
+end
+
+local function Remove(id)
+    for i, v in ipairs(items) do
+        if v == id then
+            table.remove(items, i)
+            Update()
+            Print("stopped counting " .. ItemName(id) .. ".")
+            return
+        end
+    end
+end
+
+StaticPopupDialogs.OPCOWSBAGSPACE_REMOVE = {
+    text = "Stop counting %s?",
+    button1 = YES or "Yes",
+    button2 = NO or "No",
+    OnAccept = function(_, id)
+        Remove(id)
+    end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    preferredIndex = 3,
+}
+
+local function Place()
+    f:ClearAllPoints()
+    f:SetPoint(db.point, UIParent, db.relPoint, db.x, db.y)
+    f:SetScale(db.scale)
+end
+
+local function ShowTip(self)
+    local free, total, sFree, sTotal = Count()
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Bag Space")
+    GameTooltip:AddDoubleLine("Free", free .. " / " .. total, 1, 1, 1, 1, 1, 1)
+    if sTotal > 0 then
+        GameTooltip:AddDoubleLine("Profession bags" .. (db.special and " (counted)" or ""),
+            sFree .. " / " .. sTotal, 1, 1, 1, 1, 1, 1)
+    end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Click: open bags", 0.5, 0.5, 0.5)
+    GameTooltip:AddLine(db.locked and "Shift-click: unlock to move" or "Drag: move. Shift-click: lock",
+        0.5, 0.5, 0.5)
+    GameTooltip:AddLine("Drop an item here: count it", 0.5, 0.5, 0.5)
+    GameTooltip:Show()
+end
+
+local function DragStart()
+    if not db.locked then
+        GameTooltip:Hide()
+        f:StartMoving()
+    end
+end
+local function DragStop()
+    f:StopMovingOrSizing()
+    local point, _, relPoint, x, y = f:GetPoint()
+    db.point, db.relPoint, db.x, db.y = point, relPoint, x, y
+end
+-- a click with an item on the cursor adds it; otherwise left-click opens bags, Shift-click locks
+local function Clicked(tipOwner, button)
+    if AddFromCursor() then
+        return
+    end
+    if button == "RightButton" then
+        return
+    end
+    if IsShiftKeyDown() then
+        db.locked = not db.locked
+        Print(db.locked and "locked." or "unlocked: drag to move.")
+        if tipOwner then
+            tipOwner:GetScript("OnEnter")(tipOwner)
+        end
+    elseif ToggleAllBags then
+        ToggleAllBags()
+    end
+end
+
+f:SetScript("OnDragStart", DragStart)
+f:SetScript("OnDragStop", DragStop)
+f:SetScript("OnReceiveDrag", AddFromCursor)
+f:SetScript("OnClick", function(self, button) Clicked(self, button) end)
+f:SetScript("OnEnter", ShowTip)
+f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+local function ShowItemTip(self)
+    if not self.id then
+        return
+    end
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetItemByID(self.id)
+    local bags, all = GetCount(self.id) or 0, GetCount(self.id, true) or 0
+    if not issecret(bags) and not issecret(all) and all > bags then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddDoubleLine("In your bags", bags, 1, 1, 1, 1, 1, 1)
+        GameTooltip:AddDoubleLine("With your bank", all, 1, 1, 1, 1, 1, 1)
+    end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Right-click: stop counting it", 0.5, 0.5, 0.5)
+    GameTooltip:AddLine("Click: open bags. Drop an item here: count it", 0.5, 0.5, 0.5)
+    GameTooltip:Show()
+end
+
+ItemButton = function(i)
+    local b = buttons[i]
+    if b then
+        return b
+    end
+    b = CreateFrame("Button", nil, f)
+    b:SetHeight(26)
+    b:RegisterForDrag("LeftButton")
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(20, 20)
+    b.icon:SetPoint("LEFT")
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.count = b:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    b.count:SetPoint("LEFT", b.icon, "RIGHT", 4, 0)
+    b:SetScript("OnDragStart", DragStart)
+    b:SetScript("OnDragStop", DragStop)
+    b:SetScript("OnReceiveDrag", AddFromCursor)
+    b:SetScript("OnClick", function(self, button)
+        if button == "RightButton" and self.id and GetCursorInfo() == nil then
+            GameTooltip:Hide()
+            StaticPopup_Show("OPCOWSBAGSPACE_REMOVE", ItemName(self.id), nil, self.id)
+        else
+            Clicked(self, button)
+        end
+    end)
+    b:SetScript("OnEnter", ShowItemTip)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    buttons[i] = b
+    return b
+end
+
+-- events ----------------------------------------------------------------------------------------------
+
+-- BAG_UPDATE fires once per bag, often several at a time: count once after them
+local pending
+local function Schedule()
+    if not pending then
+        pending = true
+        C_Timer.After(0.1, function()
+            pending = nil
+            Update()
+        end)
+    end
+end
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
+events:RegisterEvent("BAG_UPDATE")
+-- an item's icon or name may arrive from the server after we first ask
+events:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+events:SetScript("OnEvent", function(self, event, arg)
+    if event == "ADDON_LOADED" then
+        if arg ~= "OpcowsBagSpace" then
+            return
+        end
+        OpcowsBagSpaceDB = OpcowsBagSpaceDB or {}
+        db = OpcowsBagSpaceDB
+        OpcowsBagSpaceCharDB = OpcowsBagSpaceCharDB or {}
+        OpcowsBagSpaceCharDB.items = OpcowsBagSpaceCharDB.items or {}
+        items = OpcowsBagSpaceCharDB.items
+        for k, v in pairs(DEFAULTS) do
+            if db[k] == nil then
+                db[k] = v
+            end
+        end
+        self:UnregisterEvent("ADDON_LOADED")
+        Place()
+        f:SetShown(not db.hidden)
+    elseif db then
+        Schedule()
+    end
+end)
+
+-- slash command -----------------------------------------------------------------------------------------
+
+SLASH_OPCOWSBAGSPACE1 = "/obs"
+SlashCmdList.OPCOWSBAGSPACE = function(msg)
+    local cmd, rest = strtrim(msg or ""):lower():match("^(%S*)%s*(.-)$")
+    if cmd == "lock" or cmd == "unlock" then
+        db.locked = cmd == "lock"
+        Print(db.locked and "locked." or "unlocked: drag to move.")
+    elseif cmd == "scale" and tonumber(rest) then
+        db.scale = math.max(0.5, math.min(3, tonumber(rest)))
+        Place()
+        Print("scale " .. db.scale .. ".")
+    elseif cmd == "warn" and tonumber(rest) then
+        db.warn = math.max(0, math.floor(tonumber(rest)))
+        Update()
+        Print("yellow at " .. db.warn .. " free or less.")
+    elseif cmd == "special" then
+        db.special = not db.special
+        Update()
+        Print(db.special and "counting profession bags too." or "counting general bags only.")
+    elseif cmd == "show" or cmd == "hide" then
+        db.hidden = cmd == "hide"
+        f:SetShown(not db.hidden)
+    elseif cmd == "reset" then
+        for _, k in ipairs({ "point", "relPoint", "x", "y", "scale" }) do
+            db[k] = DEFAULTS[k]
+        end
+        Place()
+        Print("position reset.")
+    else
+        Print("/obs lock | unlock | scale <0.5-3> | warn <n> | special | show | hide | reset")
+        Print("Drop an item on it to count it; right-click its icon to stop.")
+    end
+end

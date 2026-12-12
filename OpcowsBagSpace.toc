@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Opcow's Bag Space
+## Version: 0.2.0
+## Notes: A movable number showing your free bag slots, and counts of items you drop on it.
+## Author: Opcow
+## IconTexture: Interface\Icons\INV_Misc_Bag_08
+## SavedVariables: OpcowsBagSpaceDB
+## SavedVariablesPerCharacter: OpcowsBagSpaceCharDB
+OpcowsBagSpace.lua

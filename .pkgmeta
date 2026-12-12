@@ -1,0 +1,6 @@
+package-as: OpcowsBagSpace
+
+manual-changelog: CHANGELOG.md
+
+ignore:
+  - .claude
